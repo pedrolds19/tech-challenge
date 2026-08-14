@@ -27,3 +27,9 @@ public sealed record BeneficiarioResponse(
         new(beneficiario.Id, beneficiario.NomeCompleto, beneficiario.Cpf, beneficiario.DataNascimento,
             beneficiario.Status, beneficiario.PlanoId, beneficiario.DataCadastro);
 }
+
+public sealed record ListaBeneficiariosResponse(
+    IReadOnlyList<BeneficiarioResponse> Dados,
+    int Pagina,
+    int Tamanho,
+    int Total);
