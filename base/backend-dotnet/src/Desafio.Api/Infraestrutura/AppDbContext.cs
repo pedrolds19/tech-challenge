@@ -21,7 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entidade.HasQueryFilter(p => p.ExcluidoEm == null);
         });
 
-        modelBuilder.Entity<Beneficiario>(entidade =>
+                modelBuilder.Entity<Beneficiario>(entidade =>
         {
             entidade.HasKey(b => b.Id);
             entidade.Property(b => b.NomeCompleto).HasMaxLength(120).IsRequired();
@@ -31,6 +31,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(b => b.PlanoId)
                 .OnDelete(DeleteBehavior.Restrict);
+        
+            entidade.HasIndex(b => b.Cpf).IsUnique();
+            entidade.HasQueryFilter(b => b.ExcluidoEm == null);
         });
     }
 }
