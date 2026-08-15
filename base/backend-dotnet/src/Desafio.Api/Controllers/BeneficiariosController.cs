@@ -42,7 +42,7 @@ public class BeneficiariosController(BeneficiarioServico servico) : ControllerBa
         [FromQuery] int? pagina,
         [FromQuery] int? tamanho,
         [FromQuery] StatusBeneficiario? status,
-        [FromQuery] Guid? planoId,
+        [FromQuery(Name = "plano_id")] Guid? planoId,
         CancellationToken cancellationToken)
     {
         var paginaEfetiva = pagina ?? 1;
