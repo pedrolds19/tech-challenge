@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { mensagemDeErro } from '../nucleo/api';
@@ -18,7 +19,8 @@ type ModoDoFormulario = 'fechado' | 'criar' | 'editar';
 @Component({
   selector: 'app-beneficiarios-lista',
   templateUrl: './beneficiarios-lista.html',
-  styleUrl: './beneficiarios-lista.css'
+  styleUrl: './beneficiarios-lista.css',
+  imports: [DatePipe]
 })
 export class BeneficiariosLista {
   private readonly servico = inject(BeneficiarioServico);
@@ -61,6 +63,10 @@ export class BeneficiariosLista {
 
   protected nomeDoPlano(planoId: string): string {
     return this.planos().find((p) => p.id === planoId)?.nome ?? planoId;
+  }
+
+  protected formatarCpf(cpf: string): string {
+    return cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
   }
 
   protected carregar(): void {
