@@ -1,0 +1,155 @@
+<section class="cartao">
+  <header class="cabecalho">
+    <h2>Beneficiários</h2>
+    <div class="acoes-cabecalho">
+      <button type="button" (click)="carregar()" [disabled]="carregando()">Recarregar</button>
+      <button type="button" (click)="abrirFormularioDeCriacao()">Novo beneficiário</button>
+    </div>
+  </header>
+
+  @if (modoDoFormulario() !== 'fechado') {
+    <section class="formulario">
+      <h3>{{ modoDoFormulario() === 'criar' ? 'Novo beneficiário' : 'Editar beneficiário' }}</h3>
+
+      @if (erroDoFormulario()) {
+        <p class="aviso erro">{{ erroDoFormulario() }}</p>
+      }
+
+      <label>
+        Nome completo
+        <input
+          type="text"
+          [value]="campoNome()"
+          (input)="campoNome.set($any($event.target).value)"
+        />
+      </label>
+
+      <label>
+        CPF
+        <input
+          type="text"
+          [value]="campoCpf()"
+          [disabled]="modoDoFormulario() === 'editar'"
+          (input)="campoCpf.set($any($event.target).value)"
+          maxlength="11"
+        />
+      </label>
+
+      <label>
+        Data de nascimento
+        <input
+          type="date"
+          [value]="campoDataNascimento()"
+          (input)="campoDataNascimento.set($any($event.target).value)"
+        />
+      </label>
+
+      <label>
+        Plano
+        <select
+          [value]="campoPlanoId()"
+          (change)="campoPlanoId.set($any($event.target).value)"
+        >
+          @for (plano of planos(); track plano.id) {
+            <option [value]="plano.id">{{ plano.nome }}</option>
+          }
+        </select>
+      </label>
+
+      @if (modoDoFormulario() === 'editar') {
+        <label>
+          Situação
+          <select
+            [value]="campoStatus()"
+            (change)="campoStatus.set($any($event.target).value)"
+          >
+            <option value="ATIVO">Ativo</option>
+            <option value="INATIVO">Inativo</option>
+          </select>
+        </label>
+      }
+
+      <div class="acoes-formulario">
+        <button type="button" (click)="salvar()" [disabled]="salvando()">
+          {{ salvando() ? 'Salvando...' : 'Salvar' }}
+        </button>
+        <button type="button" (click)="fecharFormulario()" [disabled]="salvando()">
+          Cancelar
+        </button>
+      </div>
+    </section>
+  }
+
+  <div class="filtros">
+    <label>
+      Situação
+      <select (change)="aplicarFiltroDeStatus($any($event.target).value)">
+        <option value="">Todas</option>
+        <option value="ATIVO">Ativo</option>
+        <option value="INATIVO">Inativo</option>
+      </select>
+    </label>
+
+    <label>
+      Plano
+      <select (change)="aplicarFiltroDePlano($any($event.target).value)">
+        <option value="">Todos</option>
+        @for (plano of planos(); track plano.id) {
+          <option [value]="plano.id">{{ plano.nome }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @if (carregando()) {
+    <p class="aviso">Carregando beneficiários...</p>
+  } @else if (erro()) {
+    <p class="aviso erro">{{ erro() }}</p>
+  } @else if (beneficiarios().length === 0) {
+    <p class="aviso">Nenhum beneficiário encontrado.</p>
+  } @else {
+    <table>
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>CPF</th>
+          <th>Nascimento</th>
+          <th>Situação</th>
+          <th>Plano</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (beneficiario of beneficiarios(); track beneficiario.id) {
+          <tr>
+            <td>{{ beneficiario.nome_completo }}</td>
+            <td>{{ beneficiario.cpf }}</td>
+            <td>{{ beneficiario.data_nascimento }}</td>
+            <td>{{ beneficiario.status }}</td>
+            <td>{{ nomeDoPlano(beneficiario.plano_id) }}</td>
+            <td class="acoes">
+              <button type="button" (click)="abrirFormularioDeEdicao(beneficiario)">
+                Editar
+              </button>
+              <button type="button" (click)="excluir(beneficiario)">Excluir</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <div class="paginacao">
+      <button type="button" (click)="irParaPaginaAnterior()" [disabled]="pagina() === 1">
+        Anterior
+      </button>
+      <span>Página {{ pagina() }} de {{ totalDePaginas() }}</span>
+      <button
+        type="button"
+        (click)="irParaProximaPagina()"
+        [disabled]="pagina() === totalDePaginas()"
+      >
+        Próxima
+      </button>
+    </div>
+  }
+</section>
