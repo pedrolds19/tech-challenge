@@ -54,6 +54,50 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.UnprocessableEntity, resposta.StatusCode);
     }
 
+
+    [Theory]
+    [InlineData("52998224700")]      // dígito verificador incorreto
+    [InlineData("11111111111")]      // sequência repetida
+    [InlineData("00000000000")]      // sequência repetida (zeros)
+    [InlineData("123")]              // menos de 11 dígitos
+    [InlineData("529982247256")]     // mais de 11 dígitos
+    [InlineData("529.982.247-25")]   // com máscara/pontuação
+    public async Task Criar_com_cpf_invalido_deve_devolver_400(string cpfInvalido)
+    {
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(CorpoDeCriacao(cpfInvalido)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_com_nome_completo_muito_curto_deve_devolver_400()
+    {
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(new
+        {
+            NomeCompleto = "Jo",
+            Cpf = "60704372003",
+            DataNascimento = "1990-05-12",
+            PlanoId = Planos.Bronze
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_com_data_de_nascimento_no_futuro_deve_devolver_400()
+    {
+        var amanha = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(new
+        {
+            NomeCompleto = "Maria Aparecida da Silva",
+            Cpf = "83570042009",
+            DataNascimento = amanha.ToString("yyyy-MM-dd"),
+            PlanoId = Planos.Bronze
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
     // ------------------------------------------------------------------ consulta por id
 
     [Fact]
@@ -79,7 +123,61 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
 
-    // ------------------------------------------------------------------ atualização
+    // ------------------------------------------------------------------ atualização de beneficiário inativo
+
+    [Fact]
+    public async Task Atualizar_dados_de_beneficiario_inativo_deve_devolver_409()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(
+            1, Planos.Bronze, "INATIVO", 500)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "Nome Corrigido do Inativo",
+            DataNascimento = "1990-05-12",
+            PlanoId = Planos.Bronze,
+            Status = "INATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Atualizar_reativando_e_alterando_dados_ao_mesmo_tempo_deve_devolver_409()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(
+            1, Planos.Bronze, "INATIVO", 600)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "Nome Diferente Ao Reativar",
+            DataNascimento = "1990-05-12",
+            PlanoId = Planos.Bronze,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Atualizar_somente_status_de_inativo_para_ativo_deve_devolver_200()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(
+            1, Planos.Bronze, "INATIVO", 700)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = beneficiario.NomeCompleto,
+            DataNascimento = beneficiario.DataNascimento.ToString("yyyy-MM-dd"),
+            PlanoId = beneficiario.PlanoId,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+
+        var corpo = await resposta.CorpoAsync();
+        Assert.Equal("ATIVO", corpo.GetProperty("status").GetString());
+    }
 
     [Fact]
     public async Task Atualizar_deve_alterar_os_dados_do_beneficiario()
@@ -214,34 +312,47 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Listar_sem_informar_tamanho_deve_devolver_20_itens_por_pagina()
+    public async Task Listar_sem_informar_tamanho_deve_devolver_10_itens_por_pagina()
     {
         await fixture.SemearBeneficiariosAsync(25);
 
         var corpo = await (await Client.GetAsync("/beneficiarios")).CorpoAsync();
 
-        Assert.Equal(20, corpo.GetProperty("dados").GetArrayLength());
-        Assert.Equal(20, corpo.GetProperty("tamanho").GetInt32());
+        Assert.Equal(10, corpo.GetProperty("dados").GetArrayLength());
+        Assert.Equal(10, corpo.GetProperty("tamanho").GetInt32());
         Assert.Equal(25, corpo.GetProperty("total").GetInt32());
     }
 
-    [Fact]
-    public async Task Atualizar_dados_de_beneficiario_inativo_deve_devolver_200()
-    {
-        var beneficiario = (await fixture.SemearBeneficiariosAsync(
-            1, Planos.Bronze, "INATIVO", 500)).Single();
+    // ------------------------------------------------------------------ paginação, casos de borda
 
-        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
-        {
-            NomeCompleto = "Nome Corrigido do Inativo",
-            DataNascimento = "1990-05-12",
-            PlanoId = Planos.Bronze,
-            Status = "INATIVO"
-        }));
+    [Fact]
+    public async Task Listar_com_pagina_menor_que_1_deve_devolver_400()
+    {
+        var resposta = await Client.GetAsync("/beneficiarios?pagina=0");
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Listar_com_tamanho_fora_do_intervalo_deve_devolver_400()
+    {
+        var resposta = await Client.GetAsync("/beneficiarios?tamanho=101");
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Listar_pagina_alem_do_total_deve_devolver_200_com_lista_vazia()
+    {
+        await fixture.SemearBeneficiariosAsync(3);
+
+        var resposta = await Client.GetAsync("/beneficiarios?pagina=99&tamanho=10");
 
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
 
         var corpo = await resposta.CorpoAsync();
-        Assert.Equal("Nome Corrigido do Inativo", corpo.GetProperty("nome_completo").GetString());
+        Assert.Equal(0, corpo.GetProperty("dados").GetArrayLength());
+        Assert.Equal(3, corpo.GetProperty("total").GetInt32());
     }
 }
+
