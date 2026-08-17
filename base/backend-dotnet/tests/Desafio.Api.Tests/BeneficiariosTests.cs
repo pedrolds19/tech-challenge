@@ -54,7 +54,6 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.UnprocessableEntity, resposta.StatusCode);
     }
 
-
     [Theory]
     [InlineData("52998224700")]      // dígito verificador incorreto
     [InlineData("11111111111")]      // sequência repetida
@@ -98,6 +97,39 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
+
+    [Fact]
+    public async Task Criar_com_data_de_nascimento_igual_a_hoje_deve_devolver_400()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(new
+        {
+            NomeCompleto = "Maria Aparecida da Silva",
+            Cpf = "60155287093",
+            DataNascimento = hoje.ToString("yyyy-MM-dd"),
+            PlanoId = Planos.Bronze
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_com_data_de_nascimento_ontem_deve_devolver_201()
+    {
+        var ontem = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2));
+
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(new
+        {
+            NomeCompleto = "Maria Aparecida da Silva",
+            Cpf = "12345678909",
+            DataNascimento = ontem.ToString("yyyy-MM-dd"),
+            PlanoId = Planos.Bronze
+        }));
+
+        Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
+    }
+
     // ------------------------------------------------------------------ consulta por id
 
     [Fact]
@@ -179,6 +211,8 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal("ATIVO", corpo.GetProperty("status").GetString());
     }
 
+    // ------------------------------------------------------------------ atualização
+
     [Fact]
     public async Task Atualizar_deve_alterar_os_dados_do_beneficiario()
     {
@@ -227,6 +261,23 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         }));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Atualizar_com_data_de_nascimento_no_futuro_deve_devolver_400()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(1)).Single();
+        var amanha = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "Maria Aparecida da Silva",
+            DataNascimento = amanha.ToString("yyyy-MM-dd"),
+            PlanoId = Planos.Bronze,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
 
     // ------------------------------------------------------------------ exclusão
@@ -355,4 +406,3 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(3, corpo.GetProperty("total").GetInt32());
     }
 }
-

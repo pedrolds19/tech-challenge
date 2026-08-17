@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Desafio.Api.Dominio;
 
 public enum StatusBeneficiario
@@ -10,6 +8,9 @@ public enum StatusBeneficiario
 
 public partial class Beneficiario
 {
+    private static readonly TimeZoneInfo FusoBrasilia =
+        TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
     private Beneficiario()
     {
     }
@@ -45,7 +46,50 @@ public partial class Beneficiario
 
     public DateTime? ExcluidoEm { get; private set; }
 
-    
+    public void AtualizarDadosCadastrais(string? nomeCompleto, DateOnly? dataNascimento, Guid planoId)
+    {
+        nomeCompleto = nomeCompleto?.Trim() ?? string.Empty;
+
+        var houveMudanca =
+            nomeCompleto != NomeCompleto ||
+            dataNascimento != DataNascimento ||
+            planoId != PlanoId;
+
+        if (!houveMudanca)
+            return;
+
+        if (Status == StatusBeneficiario.INATIVO)
+            throw new ConflitoException(
+                "Beneficiário inativo: dados cadastrais não podem ser alterados",
+                [new DetalheErro("status", "beneficiario_inativo")]);
+
+        var detalhes = new List<DetalheErro>();
+
+        if (nomeCompleto.Length is 0)
+            detalhes.Add(new DetalheErro("nome_completo", "obrigatorio"));
+        else if (nomeCompleto.Length is < 3 or > 120)
+            detalhes.Add(new DetalheErro("nome_completo", "tamanho_invalido"));
+
+        if (dataNascimento is null)
+            detalhes.Add(new DetalheErro("data_nascimento", "obrigatorio"));
+        else if (dataNascimento >= HojeNoBrasil())
+            detalhes.Add(new DetalheErro("data_nascimento", "deve_ser_passado"));
+
+        if (planoId == Guid.Empty)
+            detalhes.Add(new DetalheErro("plano_id", "obrigatorio"));
+
+        if (detalhes.Count > 0)
+            throw new ValidacaoException("Dados do beneficiário inválidos", detalhes);
+
+        NomeCompleto = nomeCompleto;
+        DataNascimento = dataNascimento!.Value;
+        PlanoId = planoId;
+    }
+
+    public void AlterarStatus(StatusBeneficiario status) => Status = status;
+
+    public void Excluir() => ExcluidoEm = DateTime.UtcNow;
+
     private void DefinirDadosCadastrais(string? nomeCompleto, string? cpf, DateOnly? dataNascimento, Guid planoId)
     {
         var detalhes = new List<DetalheErro>();
@@ -64,7 +108,7 @@ public partial class Beneficiario
 
         if (dataNascimento is null)
             detalhes.Add(new DetalheErro("data_nascimento", "obrigatorio"));
-        else if (dataNascimento >= DateOnly.FromDateTime(DateTime.UtcNow))
+        else if (dataNascimento >= HojeNoBrasil())
             detalhes.Add(new DetalheErro("data_nascimento", "deve_ser_passado"));
 
         if (planoId == Guid.Empty)
@@ -79,52 +123,8 @@ public partial class Beneficiario
         PlanoId = planoId;
     }
 
-
-    
-        public void AtualizarDadosCadastrais(string? nomeCompleto, DateOnly? dataNascimento, Guid planoId)
-{
-    nomeCompleto = nomeCompleto?.Trim() ?? string.Empty;
-
-    var houveMudanca =
-        nomeCompleto != NomeCompleto ||
-        dataNascimento != DataNascimento ||
-        planoId != PlanoId;
-
-    if (!houveMudanca)
-        return;
-
-    if (Status == StatusBeneficiario.INATIVO)
-        throw new ConflitoException(
-            "Beneficiário inativo: dados cadastrais não podem ser alterados",
-            [new DetalheErro("status", "beneficiario_inativo")]);
-
-    var detalhes = new List<DetalheErro>();
-
-    if (nomeCompleto.Length is 0)
-        detalhes.Add(new DetalheErro("nome_completo", "obrigatorio"));
-    else if (nomeCompleto.Length is < 3 or > 120)
-        detalhes.Add(new DetalheErro("nome_completo", "tamanho_invalido"));
-
-    if (dataNascimento is null)
-        detalhes.Add(new DetalheErro("data_nascimento", "obrigatorio"));
-    else if (dataNascimento >= DateOnly.FromDateTime(DateTime.UtcNow))
-        detalhes.Add(new DetalheErro("data_nascimento", "deve_ser_passado"));
-
-    if (planoId == Guid.Empty)
-        detalhes.Add(new DetalheErro("plano_id", "obrigatorio"));
-
-    if (detalhes.Count > 0)
-        throw new ValidacaoException("Dados do beneficiário inválidos", detalhes);
-
-    NomeCompleto = nomeCompleto;
-    DataNascimento = dataNascimento!.Value;
-    PlanoId = planoId;
-}
-
-
-    public void AlterarStatus(StatusBeneficiario status) => Status = status;
-
-    public void Excluir() => ExcluidoEm = DateTime.UtcNow;
+    private static DateOnly HojeNoBrasil() =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, FusoBrasilia));
 
     private static bool CpfValido(string cpf)
     {

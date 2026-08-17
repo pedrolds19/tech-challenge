@@ -8,75 +8,12 @@
   </header>
 
   @if (modoDoFormulario() !== 'fechado') {
-    <section class="formulario">
-      <h3>{{ modoDoFormulario() === 'criar' ? 'Novo beneficiário' : 'Editar beneficiário' }}</h3>
-
-      @if (erroDoFormulario()) {
-        <p class="aviso erro">{{ erroDoFormulario() }}</p>
-      }
-
-      <label>
-        Nome completo
-        <input
-          type="text"
-          [value]="campoNome()"
-          (input)="campoNome.set($any($event.target).value)"
-        />
-      </label>
-
-      <label>
-        CPF
-        <input
-          type="text"
-          [value]="campoCpf()"
-          [disabled]="modoDoFormulario() === 'editar'"
-          (input)="campoCpf.set($any($event.target).value)"
-          maxlength="11"
-        />
-      </label>
-
-      <label>
-        Data de nascimento
-        <input
-          type="date"
-          [value]="campoDataNascimento()"
-          (input)="campoDataNascimento.set($any($event.target).value)"
-        />
-      </label>
-
-      <label>
-        Plano
-        <select (change)="campoPlanoId.set($any($event.target).value)">
-          @for (plano of planos(); track plano.id) {
-            <option [value]="plano.id" [selected]="plano.id === campoPlanoId()">
-              {{ plano.nome }}
-              </option>
-          }
-        </select>
-      </label>
-
-      @if (modoDoFormulario() === 'editar') {
-        <label>
-          Situação
-          <select
-            [value]="campoStatus()"
-            (change)="campoStatus.set($any($event.target).value)"
-          >
-            <option value="ATIVO">Ativo</option>
-            <option value="INATIVO">Inativo</option>
-          </select>
-        </label>
-      }
-
-      <div class="acoes-formulario">
-        <button type="button" (click)="salvar()" [disabled]="salvando()">
-          {{ salvando() ? 'Salvando...' : 'Salvar' }}
-        </button>
-        <button type="button" (click)="fecharFormulario()" [disabled]="salvando()">
-          Cancelar
-        </button>
-      </div>
-    </section>
+    <app-beneficiario-formulario
+      [planos]="planos()"
+      [beneficiarioParaEditar]="beneficiarioEmEdicao()"
+      (salvou)="aoSalvar()"
+      (cancelou)="aoCancelar()"
+    />
   }
 
   <div class="filtros">

@@ -1,17 +1,12 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal, DestroyRef } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { mensagemDeErro } from '../nucleo/api';
 import { Plano } from '../planos/plano';
 import { PlanoServico } from '../planos/plano-servico';
-import {
-  Beneficiario,
-  BeneficiarioParaAtualizar,
-  BeneficiarioParaCriar,
-  FiltrosDeBeneficiarios,
-  StatusBeneficiario
-} from './beneficiario';
+import { Beneficiario, FiltrosDeBeneficiarios, StatusBeneficiario } from './beneficiario';
+import { BeneficiarioFormulario } from './beneficiario-formulario';
 import { BeneficiarioServico } from './beneficiario-servico';
 
 type ModoDoFormulario = 'fechado' | 'criar' | 'editar';
@@ -20,7 +15,7 @@ type ModoDoFormulario = 'fechado' | 'criar' | 'editar';
   selector: 'app-beneficiarios-lista',
   templateUrl: './beneficiarios-lista.html',
   styleUrl: './beneficiarios-lista.css',
-  imports: [DatePipe]
+  imports: [BeneficiarioFormulario, DatePipe]
 })
 export class BeneficiariosLista {
   private readonly servico = inject(BeneficiarioServico);
@@ -39,14 +34,6 @@ export class BeneficiariosLista {
 
   protected readonly modoDoFormulario = signal<ModoDoFormulario>('fechado');
   protected readonly beneficiarioEmEdicao = signal<Beneficiario | null>(null);
-  protected readonly erroDoFormulario = signal<string | null>(null);
-  protected readonly salvando = signal(false);
-
-  protected readonly campoNome = signal('');
-  protected readonly campoCpf = signal('');
-  protected readonly campoDataNascimento = signal('');
-  protected readonly campoPlanoId = signal('');
-  protected readonly campoStatus = signal<StatusBeneficiario>('ATIVO');
 
   protected readonly totalDePaginas = computed(() =>
     Math.max(1, Math.ceil(this.total() / this.tamanho()))
@@ -125,126 +112,40 @@ export class BeneficiariosLista {
   protected abrirFormularioDeCriacao(): void {
     this.modoDoFormulario.set('criar');
     this.beneficiarioEmEdicao.set(null);
-    this.erroDoFormulario.set(null);
-    this.campoNome.set('');
-    this.campoCpf.set('');
-    this.campoDataNascimento.set('');
-    this.campoPlanoId.set(this.planos()[0]?.id ?? '');
-    this.campoStatus.set('ATIVO');
   }
 
   protected abrirFormularioDeEdicao(beneficiario: Beneficiario): void {
     this.modoDoFormulario.set('editar');
     this.beneficiarioEmEdicao.set(beneficiario);
-    this.erroDoFormulario.set(null);
-    this.campoNome.set(beneficiario.nome_completo);
-    this.campoCpf.set(beneficiario.cpf);
-    this.campoDataNascimento.set(beneficiario.data_nascimento);
-    this.campoPlanoId.set(beneficiario.plano_id);
-    this.campoStatus.set(beneficiario.status);
   }
 
-  protected fecharFormulario(): void {
+  protected aoSalvar(): void {
     this.modoDoFormulario.set('fechado');
     this.beneficiarioEmEdicao.set(null);
-    this.erroDoFormulario.set(null);
+    this.carregar();
   }
 
-  protected validarCamposComuns(): string | null {
-    if (this.campoNome().trim().length < 3) {
-      return 'Nome completo precisa ter ao menos 3 caracteres.';
-    }
-    if (!this.campoPlanoId()) {
-      return 'Selecione um plano.';
-    }
-    const dataInformada = new Date(this.campoDataNascimento());
-    if (!this.campoDataNascimento() || dataInformada >= new Date()) {
-      return 'Data de nascimento precisa ser uma data no passado.';
-    }
-    return null;
+  protected aoCancelar(): void {
+    this.modoDoFormulario.set('fechado');
+    this.beneficiarioEmEdicao.set(null);
   }
 
-  protected salvar(): void {
-    if (this.modoDoFormulario() === 'criar') {
-      if (!/^\d{11}$/.test(this.campoCpf())) {
-        this.erroDoFormulario.set('CPF precisa ter exatamente 11 dígitos numéricos.');
-        return;
+ protected excluir(beneficiario: Beneficiario): void {
+  const confirmou = confirm(`Excluir o beneficiário "${beneficiario.nome_completo}"?`);
+  if (!confirmou) {
+    return;
+  }
+
+  this.erro.set(null);
+
+  this.servico
+    .excluir(beneficiario.id)
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe({
+      next: () => this.carregar(),
+      error: (resposta: HttpErrorResponse) => {
+        this.erro.set(mensagemDeErro(resposta));
       }
-    }
-
-    const erroDeValidacao = this.validarCamposComuns();
-    if (erroDeValidacao) {
-      this.erroDoFormulario.set(erroDeValidacao);
-      return;
-    }
-
-    this.salvando.set(true);
-    this.erroDoFormulario.set(null);
-
-    if (this.modoDoFormulario() === 'criar') {
-      const payload: BeneficiarioParaCriar = {
-        nome_completo: this.campoNome().trim(),
-        cpf: this.campoCpf(),
-        data_nascimento: this.campoDataNascimento(),
-        plano_id: this.campoPlanoId()
-      };
-
-      this.servico
-        .criar(payload)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: () => {
-            this.salvando.set(false);
-            this.fecharFormulario();
-            this.carregar();
-          },
-          error: (resposta: HttpErrorResponse) => {
-            this.salvando.set(false);
-            this.erroDoFormulario.set(mensagemDeErro(resposta));
-          }
-        });
-      return;
-    }
-
-    const beneficiario = this.beneficiarioEmEdicao();
-    if (!beneficiario) {
-      return;
-    }
-
-    const payload: BeneficiarioParaAtualizar = {
-      nome_completo: this.campoNome().trim(),
-      data_nascimento: this.campoDataNascimento(),
-      plano_id: this.campoPlanoId(),
-      status: this.campoStatus()
-    };
-
-    this.servico
-      .atualizar(beneficiario.id, payload)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.salvando.set(false);
-          this.fecharFormulario();
-          this.carregar();
-        },
-        error: (resposta: HttpErrorResponse) => {
-          this.salvando.set(false);
-          this.erroDoFormulario.set(mensagemDeErro(resposta));
-        }
-      });
-  }
-
-  protected excluir(beneficiario: Beneficiario): void {
-    this.erro.set(null);
-
-    this.servico
-      .excluir(beneficiario.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => this.carregar(),
-        error: (resposta: HttpErrorResponse) => {
-          this.erro.set(mensagemDeErro(resposta));
-        }
-      });
-  }
+    });
+}
 }
