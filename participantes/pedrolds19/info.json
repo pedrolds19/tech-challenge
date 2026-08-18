@@ -1,0 +1,8 @@
+{
+  "identificador": "pedrolds19",
+  "nome": "Pedro Ferreira Lima dos Santos",
+  "email": "pedrofls19@gmail.com",
+  "imagem_api": "pedrolds19/desafio-4tech-api:1.0.0",
+  "imagem_web": "pedrolds19/desafio-4tech-web:1.0.0",
+  "stack": ["dotnet-10", "postgres-17", "angular-20"]
+}
